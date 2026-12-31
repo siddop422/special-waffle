@@ -26,7 +26,7 @@ static float randf(float a=0,float b=1){return a+(b-a)*(rand()%10000/9999.0f);}
 static float deg(float r){return r*180.0f/PI;}
 struct V3{float x,y,z;V3(float x=0,float y=0,float z=0):x(x),y(y),z(z){}
  V3 operator+(V3 o)const{return V3(x+o.x,y+o.y,z+o.z);} V3 operator-(V3 o)const{return V3(x-o.x,y-o.y,z-o.z);}
- V3 operator*(float s)const{return V3(x*s,y*s,z*s);} V3& operator+=(V3 o){x+=o.x;y+=o.y;z+=o.z;return *this;}
+ V3 operator*(float s)const{return V3(x*s,y*s,z*s);} V3& operator+=(V3 o){x+=o.x;y+=o.y;z+=o.z;return *this;} V3& operator-=(V3 o){x-=o.x;y-=o.y;z-=o.z;return *this;} V3& operator*=(float s){x*=s;y*=s;z*=s;return *this;}
  float len()const{return sqrtf(x*x+y*y+z*z);} V3 norm()const{float l=len();return l>0.0001f?(*this)*(1.0f/l):V3();}};
 static float dot(V3 a,V3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 static V3 cross(V3 a,V3 b){return V3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
