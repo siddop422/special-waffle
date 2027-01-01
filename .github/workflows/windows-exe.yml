@@ -1,8 +1,6 @@
 name: Build Windows EXE
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,20 +11,16 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Check out latest V3 source
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Configure MSVC x64
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-
       - name: Compile Windows executable
         shell: cmd
         run: |
           cl /nologo /O2 /EHsc /std:c++17 /MT Main.cpp /Fe:PlaneCrashSurvival.exe /link /SUBSYSTEM:WINDOWS opengl32.lib gdi32.lib user32.lib
           if errorlevel 1 exit /b 1
-
       - name: Verify executable and package
         shell: pwsh
         run: |
@@ -36,15 +30,13 @@ jobs:
           $headers = dumpbin /headers .\PlaneCrashSurvival.exe
           if ($LASTEXITCODE -ne 0) { throw "dumpbin failed" }
           if (($headers -join "`n") -notmatch "8664 machine \(x64\)") { throw "Output is not x64" }
-          Compress-Archive -Path .\PlaneCrashSurvival.exe -DestinationPath .\PlaneCrashSurvival-V3-Windows-x64.zip -Force
-          Get-Item .\PlaneCrashSurvival.exe, .\PlaneCrashSurvival-V3-Windows-x64.zip | Format-Table Name,Length
-
+          Compress-Archive -Path .\PlaneCrashSurvival.exe -DestinationPath .\PlaneCrashSurvival-Windows-x64.zip -Force
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
-          name: PlaneCrashSurvival-V3-Windows-x64
+          name: PlaneCrashSurvival-Windows-x64
           path: |
             PlaneCrashSurvival.exe
-            PlaneCrashSurvival-V3-Windows-x64.zip
+            PlaneCrashSurvival-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
