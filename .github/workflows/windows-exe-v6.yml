@@ -32,6 +32,12 @@ jobs:
           Expand-Archive -Path .\v6source.zip -DestinationPath .\v6source -Force
           if (!(Test-Path .\v6source\main.cpp)) { throw "main.cpp missing from V6 archive" }
           Copy-Item .\v6source\main.cpp .\Main.cpp -Force
+          # The archive has a stray duplicate of this ceiling/bin skip at line 2; the valid condition already appears inside drawInterior.
+          $lines = [IO.File]::ReadAllLines(".\Main.cpp")
+          if ($lines.Length -gt 2 -and $lines[1].Trim().StartsWith("if(b==1&&z>-17.6f&&z<-12.4f)continue;")) {
+            $lines = @($lines[0]) + @($lines[2..($lines.Length-1)])
+            [IO.File]::WriteAllLines(".\Main.cpp", $lines)
+          }
           $firstLine = Get-Content .\Main.cpp -TotalCount 1
           if ($firstLine -notmatch "Plane Crash Survival V6") { throw "Expected V6 source, found: $firstLine" }
 
