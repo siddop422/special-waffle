@@ -1,0 +1,79 @@
+name: Build Plane Crash Survival V6 Windows EXE
+
+on:
+  push:
+    paths:
+      - ".github/workflows/windows-exe-v6.yml"
+      - "build/v6segments/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source and build files
+        uses: actions/checkout@v4
+
+      - name: Reassemble and verify V6 source archive
+        shell: pwsh
+        run: |
+          $parts = 1..12 | ForEach-Object { "build/v6segments/part{0:D2}.b64" -f $_ }
+          $b64 = ($parts | ForEach-Object { Get-Content $_ -Raw }) -join ""
+          $zipBytes = [Convert]::FromBase64String($b64)
+          [IO.File]::WriteAllBytes("v6source.zip", $zipBytes)
+          $hash = (Get-FileHash .\v6source.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "6d5544485800cce6446fd717b5b68911688be3d5f7d430bca2b5bf0ae1e89641") {
+            throw "V6 source archive checksum mismatch: $hash"
+          }
+          Expand-Archive -Path .\v6source.zip -DestinationPath .\v6source -Force
+          if (!(Test-Path .\v6source\main.cpp)) { throw "main.cpp missing from V6 archive" }
+          Copy-Item .\v6source\main.cpp .\Main.cpp -Force
+          $firstLine = Get-Content .\Main.cpp -TotalCount 1
+          if ($firstLine -notmatch "Plane Crash Survival V6") { throw "Expected V6 source, found: $firstLine" }
+
+          # Repair missing V3 compound multiplication operator in the uploaded source.
+          $code = [IO.File]::ReadAllText(".\Main.cpp")
+          $oldVector = ' V3 operator*(float s)const{return V3(x*s,y*s,z*s);} V3& operator+=(V3 o){x+=o.x;y+=o.y;z+=o.z;return *this;} V3& operator-=(V3 o){x-=o.x;y-=o.y;z-=o.z;return *this;}'
+          $newVector = ' V3 operator*(float s)const{return V3(x*s,y*s,z*s);} V3 operator/(float s)const{return V3(x/s,y/s,z/s);}' +
+            ' V3& operator+=(V3 o){x+=o.x;y+=o.y;z+=o.z;return *this;} V3& operator-=(V3 o){x-=o.x;y-=o.y;z-=o.z;return *this;} V3& operator*=(float s){x*=s;y*=s;z*=s;return *this;}'
+          if (!$code.Contains($oldVector)) { throw "V3 operator block did not match expected V6 source" }
+          $code = $code.Replace($oldVector, $newVector)
+          [IO.File]::WriteAllText(".\Main.cpp", $code, [Text.UTF8Encoding]::new($false))
+          Write-Host "Prepared $($firstLine) for native Windows build."
+
+      - name: Configure MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Compile Windows executable
+        shell: cmd
+        run: |
+          cl /nologo /O2 /EHsc /std:c++17 /MT Main.cpp /Fe:PlaneCrashSurvival-V6.exe /link /SUBSYSTEM:WINDOWS opengl32.lib gdi32.lib user32.lib
+          if errorlevel 1 exit /b 1
+
+      - name: Verify executable and create portable ZIP
+        shell: pwsh
+        run: |
+          if (!(Test-Path .\PlaneCrashSurvival-V6.exe)) { throw "EXE was not produced" }
+          $exe = Get-Item .\PlaneCrashSurvival-V6.exe
+          if ($exe.Length -lt 50000) { throw "EXE is unexpectedly small: $($exe.Length) bytes" }
+          $headers = dumpbin /headers .\PlaneCrashSurvival-V6.exe
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed" }
+          if (($headers -join "`n") -notmatch "8664 machine \(x64\)") { throw "Output is not x64" }
+          Compress-Archive -Path .\PlaneCrashSurvival-V6.exe -DestinationPath .\PlaneCrashSurvival-V6-Windows-x64.zip -Force
+          Get-Item .\PlaneCrashSurvival-V6.exe, .\PlaneCrashSurvival-V6-Windows-x64.zip | Format-Table Name,Length
+
+      - name: Upload V6 Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlaneCrashSurvival-V6-Windows-x64
+          path: |
+            PlaneCrashSurvival-V6.exe
+            PlaneCrashSurvival-V6-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
