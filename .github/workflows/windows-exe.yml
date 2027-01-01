@@ -19,14 +19,7 @@ jobs:
       - name: Reassemble and verify uploaded V5 source archive
         shell: pwsh
         run: |
-          $parts = @(
-            "build/v5zip.part01",
-            "build/v5zip.part02",
-            "build/v5zip.part03",
-            "build/v5zip.part04",
-            "build/v5zip.part05",
-            "build/v5zip.part06"
-          )
+          $parts = 1..21 | ForEach-Object { "build/v5segments/part{0:D2}.b64" -f $_ }
           $b64 = ($parts | ForEach-Object { Get-Content $_ -Raw }) -join ""
           $zipBytes = [Convert]::FromBase64String($b64)
           [IO.File]::WriteAllBytes("v5source.zip", $zipBytes)
