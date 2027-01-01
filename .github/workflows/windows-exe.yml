@@ -33,7 +33,7 @@ jobs:
           $firstLine = Get-Content .\Main.cpp -TotalCount 1
           if ($firstLine -notmatch "Plane Crash Survival V5") { throw "Expected V5 source, found: $firstLine" }
 
-          # Fix compile blockers in the uploaded source: missing V3 compound operators / division.
+          # Fix missing V3 compound operators and scalar division.
           $code = [IO.File]::ReadAllText(".\Main.cpp").Replace("`r`n", "`n")
           $oldVector = ' V3 operator*(float s)const{return V3(x*s,y*s,z*s);} V3& operator+=(V3 o){x+=o.x;y+=o.y;z+=o.z;return *this;}'
           $newVector = ' V3 operator*(float s)const{return V3(x*s,y*s,z*s);} V3 operator/(float s)const{return V3(x/s,y/s,z/s);}' + "`n" +
@@ -42,27 +42,17 @@ jobs:
           if (!$code.Contains($oldVector)) { throw "V3 operator block did not match expected V5 source" }
           $code = $code.Replace($oldVector, $newVector)
 
-          # Keep the per-segment wing code in scope; the original closing brace was one line too early.
-          $oldWing = "      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);`n   for(int ln=0;ln<3;ln++)line3"
-          $newWing = "      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);`n   for(int ln=0;ln<3;ln++)line3"
-          if (!$code.Contains($oldWing)) { throw "Wing loop start did not match expected V5 source" }
-          # Remove the brace after the spoiler box and close the segment loop after its no-step marking.
-          $code = $code.Replace(
-            "      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);`n   for(int ln=0;ln<3;ln++)line3",
-            "      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);`n   for(int ln=0;ln<3;ln++)line3"
-          )
-          $oldBrace = "      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);"
-          if (!$code.Contains($oldBrace)) { throw "Spoiler box code not found" }
-          $code = $code.Replace($oldBrace, "      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);")
-          $oldStep = "    s*-0.24f,0,s*wingFlex*0.8f); // no-step marking`n  if(!outerGone)"
-          $newStep = "    s*-0.24f,0,s*wingFlex*0.8f); // no-step marking`n  }`n  if(!outerGone)"
-          if (!$code.Contains($oldStep)) { throw "No-step marking block did not match expected V5 source" }
+          # Move the wing-segment closing brace past its panel details.
+          $nl = [char]10
+          $oldSpoiler = '      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);}' + $nl + '   for(int ln=0;ln<3;ln++)line3'
+          $newSpoiler = '      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);' + $nl + '   for(int ln=0;ln<3;ln++)line3'
+          if (!$code.Contains($oldSpoiler)) { throw "Wing spoiler brace did not match expected V5 source" }
+          $code = $code.Replace($oldSpoiler, $newSpoiler)
+
+          $oldStep = '    s*-0.24f,0,s*wingFlex*0.8f); // no-step marking' + $nl + '  if(!outerGone)'
+          $newStep = '    s*-0.24f,0,s*wingFlex*0.8f); // no-step marking' + $nl + '  }' + $nl + '  if(!outerGone)'
+          if (!$code.Contains($oldStep)) { throw "Wing segment end did not match expected V5 source" }
           $code = $code.Replace($oldStep, $newStep)
-          # Remove the extra close after the spoiler-box statement (the exact sequence is unique).
-          $code = $code.Replace(
-            "      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);`n   for(int ln=0;ln<3;ln++)line3",
-            "      body.mul(0.82f),s*-0.24f,-spoilerAngle,s*wingFlex*0.8f);`n   for(int ln=0;ln<3;ln++)line3"
-          )
           [IO.File]::WriteAllText(".\Main.cpp", $code, [Text.UTF8Encoding]::new($false))
           $source = Get-Item .\Main.cpp
           Write-Host "Prepared V5 source ($($source.Length) bytes): $firstLine"
