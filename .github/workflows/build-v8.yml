@@ -1,0 +1,73 @@
+name: Build Plane Crash Survival V8 Windows EXE
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "PlaneCrashSurvival_x5f_V8.zip"
+      - ".github/workflows/build-v8.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out latest repository
+        uses: actions/checkout@v4
+
+      - name: Extract and inspect V8 source
+        shell: pwsh
+        run: |
+          $archive = ".\\PlaneCrashSurvival_x5f_V8.zip"
+          if (!(Test-Path $archive)) { throw "V8 source ZIP is missing from the repository." }
+          Expand-Archive -Path $archive -DestinationPath ".\\v8source" -Force
+          $files = @(Get-ChildItem ".\\v8source" -Recurse -File)
+          Write-Host "V8 archive contents:"
+          $files | ForEach-Object { Write-Host ("{0} ({1} bytes)" -f $_.FullName, $_.Length) }
+          $cppFiles = @($files | Where-Object { $_.Extension -in @(".cpp", ".cc", ".cxx") })
+          if ($cppFiles.Count -eq 0) { throw "No C++ source files were found in the V8 ZIP." }
+          $cppFiles | ForEach-Object { Write-Host ("C++ source: " + $_.FullName) }
+          "SOURCE_COUNT=$($cppFiles.Count)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $cppFiles.FullName | Out-File -FilePath ".\\cpp-files.txt" -Encoding utf8
+
+      - name: Configure MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Compile V8 Windows executable
+        shell: pwsh
+        run: |
+          $cppFiles = @(Get-Content ".\\cpp-files.txt")
+          $args = @("/nologo", "/O2", "/EHsc", "/std:c++17", "/MT")
+          $args += $cppFiles
+          $args += @("/Fe:PlaneCrashSurvival-V8.exe", "/link", "/SUBSYSTEM:WINDOWS", "opengl32.lib", "gdi32.lib", "user32.lib", "winmm.lib")
+          Write-Host ("Invoking MSVC for {0} C++ source file(s)." -f $cppFiles.Count)
+          & cl @args
+          if ($LASTEXITCODE -ne 0) { throw "MSVC compilation failed with exit code $LASTEXITCODE" }
+          if (!(Test-Path ".\\PlaneCrashSurvival-V8.exe")) { throw "MSVC did not create the V8 executable." }
+
+      - name: Verify x64 executable and package
+        shell: pwsh
+        run: |
+          $exe = Get-Item ".\\PlaneCrashSurvival-V8.exe"
+          if ($exe.Length -lt 50000) { throw "EXE is unexpectedly small: $($exe.Length) bytes" }
+          $headers = dumpbin /headers ".\\PlaneCrashSurvival-V8.exe"
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed." }
+          if (($headers -join "`n") -notmatch "8664 machine \\(x64\\)") { throw "Output is not a 64-bit Windows executable." }
+          Compress-Archive -Path ".\\PlaneCrashSurvival-V8.exe" -DestinationPath ".\\PlaneCrashSurvival-V8-Portable.zip" -Force
+          Get-Item ".\\PlaneCrashSurvival-V8.exe", ".\\PlaneCrashSurvival-V8-Portable.zip" | Format-Table Name, Length
+
+      - name: Upload V8 Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlaneCrashSurvival-V8-Windows-x64
+          path: |
+            PlaneCrashSurvival-V8.exe
+            PlaneCrashSurvival-V8-Portable.zip
+          if-no-files-found: error
+          retention-days: 30
