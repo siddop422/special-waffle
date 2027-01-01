@@ -34,9 +34,9 @@ jobs:
           # Repair the missing scalar compound-multiply operator used by the V8 vector code.
           foreach ($cpp in $cppFiles) {
             $code = [IO.File]::ReadAllText($cpp.FullName)
-            $structPattern = '(?s)(struct\\s+V3\\s*\\{.*?)(\\};)'
+            $structPattern = '(?s)(struct\s+V3\s*\{.*?)(\};)'
             $match = [regex]::Match($code, $structPattern)
-            if ($match.Success -and $match.Groups[1].Value -notmatch 'operator\\*\\s*=') {
+            if ($match.Success -and $match.Groups[1].Value -notmatch 'operator\*\s*=') {
               $fixedStruct = $match.Groups[1].Value + ' V3& operator*=(float s){x*=s;y*=s;z*=s;return *this;}' + $match.Groups[2].Value
               $code = $code.Remove($match.Index, $match.Length).Insert($match.Index, $fixedStruct)
               [IO.File]::WriteAllText($cpp.FullName, $code, [Text.UTF8Encoding]::new($false))
